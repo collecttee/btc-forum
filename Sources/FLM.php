@@ -22,7 +22,7 @@ function SetSourceUser() {
     $context['pool_amount'] = $pool['sflm'];
     if (isset($_POST['work']) && $_POST['work'] == 'delete') {
         checkSession();
-        if (isset($_POST['transfer']) && $_POST['transfer'] == 'Transfer sFCP') {
+        if (isset($_POST['transfer']) && $_POST['transfer'] == 'Transfer sRCP') {
             $amount = $_POST['amount'];
             foreach ($amount as $v) {
                 if (!empty($v)){
@@ -238,6 +238,8 @@ function FLMMain(){
         'reviewed'=>'reviewed',
         'usersflmTransfer'=>'usersflmTransfer',
         'complete'=>'complete',
+        'sendrcp'=>'sendrcp',
+        'sendRcpData'=>'sendRcpData',
     ];
     call_helper($meritFunction[$sa]);
 }
@@ -506,7 +508,7 @@ function flmexchange(){
     }
 
     $request = $smcFunc['db_query']('', '
-                    SELECT  min,max
+                    SELECT  min,max,level
                     FROM {db_prefix}exchange_limit
                     WHERE property = {string:property}
                     LIMIT 1',
@@ -517,6 +519,7 @@ function flmexchange(){
     $pool = $smcFunc['db_fetch_assoc']($request);
     $context['min'] = $pool['min'] ?? 0;
     $context['max'] = $pool['max']  ?? 0;
+    $context['level'] = $pool['level']  ?? 0;
 
 
     if (isset($_SESSION['adm-save']))
@@ -581,26 +584,30 @@ function flmexchange(){
         checkSession();
         $min = $_POST['min'];
         $max = $_POST['max'];
+        $level = $_POST['level'];
         if (empty($pool)){
             $smcFunc['db_insert']('',
                 '{db_prefix}exchange_limit',
                 array(
                     'min' => 'int',
                     'max' => 'int',
+                    'level' => 'int',
                     'property' => 'string',
                 ),
-                [$min,$max,'flm'],
+                [$min,$max,$level,'flm'],
                 array()
             );
         }else{
             $smcFunc['db_query']('', '
                 UPDATE {db_prefix}exchange_limit
                 SET min = {int:min},
-                max = {int:max}
+                max = {int:max},
+                level = {int:level}
                 WHERE property = {string:property}',
                 array(
                     'min' => $min,
                     'max' => $max,
+                    'level' => $level,
                     'property' => 'flm'
                 )
             );
@@ -625,7 +632,7 @@ function flmexchange(){
     $context['start'] = $_REQUEST['start'];
     // member-lists
     $request = $smcFunc['db_query']('', '
-				SELECT   a.*,mem.member_name,fcp.token
+				SELECT   a.*,mem.member_name,mem.real_name,fcp.token
 			FROM {db_prefix}apply_withdraw as a LEFT JOIN {db_prefix}members AS mem ON (a.id_member = mem.id_member) LEFT JOIN {db_prefix}fcp_config AS fcp ON (a.token_id = fcp.id) WHERE type = {string:type} ORDER BY id DESC LIMIT {int:start}, {int:max}',
         array(
             'type' => 'flm',
@@ -639,13 +646,14 @@ function flmexchange(){
 
 }
 function notReview(){
-    global $scripturl, $context,$smcFunc,$user_info,$modSettings;
+    global $scripturl, $context,$smcFunc,$user_info,$modSettings,$boarddir;
     // Make sure they can view the memberlist.
     isAllowedTo(['admin_forum','flm_manage']);
 
     loadTemplate('FLM');
     $context['sub_template'] = 'notReview';
     $context['modify_url'] = $scripturl . '?action=flm;sa=not;modify';
+    $context['download_url'] = $scripturl . '?action=flm;sa=not;download';
     if (isset($_SESSION['adm-save']))
     {
         if ($_SESSION['adm-save'] === true)
@@ -654,6 +662,39 @@ function notReview(){
             $context['saved_failed'] = $_SESSION['adm-save'];
 
         unset($_SESSION['adm-save']);
+    }
+    if (isset($_GET['download']))
+    {
+        $exportData = [];
+        require_once($boarddir . '/Export.php');
+        $request = $smcFunc['db_query']('', '
+				SELECT   a.*,mem.member_name,mem.real_name,fcp.token
+			FROM {db_prefix}apply_withdraw as a LEFT JOIN {db_prefix}members AS mem ON (a.id_member = mem.id_member) LEFT JOIN {db_prefix}fcp_config AS fcp ON (a.token_id = fcp.id)  WHERE type = {string:type} AND state = {int:state}  ORDER BY id DESC',
+            array(
+                'type' => 'flm',
+                'state'=>0
+            )
+        );
+        while ($row = $smcFunc['db_fetch_assoc']($request)) {
+            switch ($row['state']) {
+                case '1':
+                    $state = 'Pass';
+                    break;
+                case '2':
+                    $state = 'Reject';
+                    break;
+                default:
+                    $state = 'Unaudited';
+                    break;
+            }
+            $row['state'] = $state;
+            $row['complete'] = $row['complete'] == 0 ? 'No' : 'Yes';
+            $exportData[] = $row;
+        }
+
+        downLoad('notreview.xlsx',$exportData);
+
+
     }
     if (isset($_GET['modify']))
     {
@@ -696,7 +737,7 @@ function notReview(){
 					SET eflm = {string:flm}
 					WHERE id_member = {int:id}',
                         array(
-                            'flm' => $flmAmount + $row['amount'] /2,
+                            'flm' => $flmAmount + $row['amount'] * 0.8,
                             'id' => $row['id_member']
                         )
                     );
@@ -797,7 +838,7 @@ function notReview(){
     $context['start'] = $_REQUEST['start'];
     // member-lists
     $request = $smcFunc['db_query']('', '
-				SELECT   a.*,mem.member_name,fcp.token
+				SELECT   a.*,mem.member_name,mem.real_name,fcp.token
 			FROM {db_prefix}apply_withdraw as a LEFT JOIN {db_prefix}members AS mem ON (a.id_member = mem.id_member) LEFT JOIN {db_prefix}fcp_config AS fcp ON (a.token_id = fcp.id)  WHERE type = {string:type} AND state = {int:state} ORDER BY id DESC LIMIT {int:start}, {int:max}',
         array(
             'type' => 'flm',
@@ -834,7 +875,7 @@ function reviewed(){
         $exportData = [];
         require_once($boarddir . '/Export.php');
         $request = $smcFunc['db_query']('', '
-				SELECT   a.*,mem.member_name,fcp.token
+				SELECT   a.*,mem.member_name,mem.real_name,fcp.token
 			FROM {db_prefix}apply_withdraw as a LEFT JOIN {db_prefix}members AS mem ON (a.id_member = mem.id_member) LEFT JOIN {db_prefix}fcp_config AS fcp ON (a.token_id = fcp.id)  WHERE type = {string:type} AND state = {int:state} AND complete = {int:complete} ORDER BY id DESC',
             array(
                 'type' => 'flm',
@@ -902,7 +943,7 @@ function reviewed(){
     $context['start'] = $_REQUEST['start'];
     // member-lists
     $request = $smcFunc['db_query']('', '
-				SELECT   a.*,mem.member_name,fcp.token
+				SELECT   a.*,mem.member_name,mem.real_name,fcp.token
 			FROM {db_prefix}apply_withdraw as a LEFT JOIN {db_prefix}members AS mem ON (a.id_member = mem.id_member) LEFT JOIN {db_prefix}fcp_config AS fcp ON (a.token_id = fcp.id) WHERE type = {string:type} AND state = {int:state} AND complete = {int:complete} ORDER BY id DESC LIMIT {int:start}, {int:max}',
         array(
             'type' => 'flm',
@@ -972,7 +1013,7 @@ function complete(){
     $context['start'] = $_REQUEST['start'];
     // member-lists
     $request = $smcFunc['db_query']('', '
-				SELECT   a.*,mem.member_name,fcp.token
+				SELECT   a.*,mem.member_name,mem.real_name,fcp.token
 			FROM {db_prefix}apply_withdraw as a LEFT JOIN {db_prefix}members AS mem ON (a.id_member = mem.id_member) LEFT JOIN {db_prefix}fcp_config AS fcp ON (a.token_id = fcp.id)  WHERE type = {string:type} AND complete = {int:complete} ORDER BY id DESC LIMIT {int:start}, {int:max}',
         array(
             'type' => 'flm',
@@ -1019,5 +1060,261 @@ function emerit(){
     while ($row = $smcFunc['db_fetch_assoc']($request)) {
         $context['users'][] = $row;
     }
+
+}
+function sendrcp()
+{
+    global  $user_info,$context,$smcFunc,$scripturl;
+    // Make sure they can view the memberlist.
+    isAllowedTo(['admin_forum','flm_manage']);
+    $context['post_url'] = $scripturl . '?action=flm;sa=sendrcp;save';
+    loadTemplate('FLM');
+    $context['sub_template'] = 'sendrcp';
+    if (isset($_SESSION['adm-save']))
+    {
+        if ($_SESSION['adm-save'] === true)
+            $context['saved_successful'] = true;
+        else
+            $context['saved_failed'] = $_SESSION['adm-save'];
+
+        unset($_SESSION['adm-save']);
+    }
+    $request = $smcFunc['db_query']('', '
+		SELECT id_cat,name
+		FROM {db_prefix}categories
+		ORDER BY cat_order',
+        array(
+        )
+    );
+    while ($row = $smcFunc['db_fetch_assoc']($request)) {
+        $context['cats'][] = $row;
+    }
+    $request = $smcFunc['db_query']('', '
+		SELECT id_group,group_name
+		FROM {db_prefix}membergroups',
+        array(
+        )
+    );
+    while ($row = $smcFunc['db_fetch_assoc']($request)) {
+        $context['groups'][] = $row;
+    }
+
+    $smcFunc['db_free_result']($request);
+    if (isset($_GET['save']))
+    {
+        checkSession();
+        $topic_id = $_POST['topic_id'];
+        $group = $_POST['group'];
+        $count = $_POST['count'];
+        $start_time = strtotime($_POST['date'] . " " .$_POST['start_time']);
+        $end_time = strtotime($_POST['date'] . " " .$_POST['end_time']);
+        if ($topic_id <= 0 || $start_time <= 0 || $end_time <= 0 || $start_time > $end_time || $count < 0) {
+           fatal_error('参数不正确');
+        }
+        $_SESSION['adm-save'] = true;
+        $request = $smcFunc['db_query']('', '
+    SELECT DISTINCT m.id_member
+    FROM {db_prefix}messages AS m
+    JOIN {db_prefix}topics AS t ON m.id_topic = t.id_topic
+    JOIN {db_prefix}members AS mem ON m.id_member = mem.id_member
+    WHERE m.id_topic = {int:topic_id}
+      AND m.poster_time BETWEEN {int:start_time} AND {int:end_time}
+      AND m.id_member > 0
+      AND m.id_member != t.id_member_started
+      AND (mem.id_group = {int:group_id} OR FIND_IN_SET({int:group_id}, mem.additional_groups) > 0)
+    ORDER BY m.id_member ASC',
+            array(
+                'topic_id' => $topic_id,
+                'start_time' => $start_time,
+                'end_time' => $end_time,
+                'group_id'=>$group
+            )
+        );
+
+        $user_ids = [];
+        while ($row = $smcFunc['db_fetch_assoc']($request)) {
+            $user_ids[] = $row['id_member'];
+        }
+        if (empty($user_ids)){
+            fatal_error('不存在符合条件的用户');
+        }
+        $user_ids = array_unique($user_ids);
+        $request = $smcFunc['db_query']('', '
+			SELECT  id_member,sflm
+			FROM {db_prefix}property
+			WHERE id_member = {int:id}
+			LIMIT 1',
+            array(
+                'id' => $user_info['id'],
+            )
+        );
+        $ret = $smcFunc['db_fetch_assoc']($request);
+        $allAmount =  $count * count($user_ids);
+        if ($ret['sflm'] < $allAmount) {
+            $_SESSION['not-found'] = true;
+            fatal_error('Not enough quantity');
+        }
+
+        $case_points = '';
+        foreach ($user_ids as $user_id){
+            $request = $smcFunc['db_query']('', '
+    SELECT m.id_msg, m.poster_time
+    FROM {db_prefix}messages AS m
+    WHERE m.id_topic = {int:id_topic}
+      AND m.id_member = {int:id_member}
+      AND m.poster_time BETWEEN {int:start_time} AND {int:end_time}
+    ORDER BY m.poster_time ASC
+    LIMIT 1',
+                array(
+                    'id_topic' => $topic_id,
+                    'id_member' => $user_id,
+                    'start_time' => $start_time,
+                    'end_time' => $end_time,
+                )
+            );
+
+            if ($row = $smcFunc['db_fetch_assoc']($request)) {
+                // 成功找到第一条回帖
+                echo json_encode([
+                    'id_msg' => $row['id_msg'],
+                    'poster_time' => $row['poster_time'],
+                ]);
+                $smcFunc['db_insert']('',
+                    '{db_prefix}sender_property',
+                    array(
+                        'id_topic' => 'int',
+                        'id_msg' => 'int',
+                        'id_member' => 'int',
+                        'amount' => 'int',
+                        'create_at' => 'int',
+                        'property'=>'string'
+                    ),
+                    [$topic_id,$row['id_msg'],$user_info['id'],$count,time(),'sflm'],
+                    array()
+                );
+                $smcFunc['db_insert']('',
+                    '{db_prefix}property_transfer_log',
+                    array(
+                        'from' => 'int',
+                        'to' => 'int',
+                        'amount' => 'int',
+                        'create_at' => 'int',
+                        'pool' => 'int',
+                        'property' => 'string',
+                    ),
+                    [$user_info['id'],$user_id,$count,time(),1,'sflm'],
+                    array()
+                );
+
+            }
+            $case_points .= "WHEN id_member = $user_id THEN $count ";
+        }
+        $smcFunc['db_query']('', '
+			UPDATE {db_prefix}property
+			SET sflm = {int:sflm}
+			WHERE id_member = {int:from}',
+            array(
+                'from' => $user_info['id'],
+                'sflm' => $ret['sflm'] - $allAmount,
+            )
+        );
+        $sql = "
+    UPDATE {db_prefix}property
+    SET 
+        flm = flm + CASE $case_points END
+    WHERE id_member IN (" . implode(',', $user_ids) . ")
+";
+
+// 执行更新
+        $smcFunc['db_query']('', $sql);
+        $smcFunc['db_free_result']($request);
+        redirectexit('action=flm;sa=sendrcp');
+    }
+
+}
+function sendRcpData(){
+    global  $context,$smcFunc,$scripturl;
+    // Make sure they can view the memberlist.
+    isAllowedTo(['admin_forum','flm_manage']);
+    $id  = $_GET['id'];
+    $items = explode('-',$id);
+    $type = $items[0];
+    $data = [];
+    $topics = array();
+
+        if ($type == 'cat'){
+            $request = $smcFunc['db_query']('', '
+		SELECT id_board,name
+		FROM {db_prefix}boards
+		where id_cat = {int:id}
+		ORDER BY board_order',
+                array(
+                    'id'=>$items[1]
+                )
+            );
+
+            while ($row = $smcFunc['db_fetch_assoc']($request)) {
+                $data[] = $row;
+            }
+            $smcFunc['db_free_result']($request);
+        }else if ($type == 'board'){
+            $request = $smcFunc['db_query']('', '
+		SELECT id_board,name
+		FROM {db_prefix}boards
+		where id_parent = {int:id}
+		ORDER BY board_order',
+                array(
+                    'id'=>$items[1]
+                )
+            );
+
+            while ($row = $smcFunc['db_fetch_assoc']($request)) {
+                $data[] = $row;
+            }
+            $smcFunc['db_free_result']($request);
+            $request = $smcFunc['db_query']('', '
+    SELECT 
+        u.member_name AS username,
+        t.id_topic,
+        m.subject AS topic_title
+    FROM {db_prefix}topics AS t
+    JOIN {db_prefix}messages AS m ON t.id_first_msg = m.id_msg
+    JOIN {db_prefix}members AS u ON t.id_member_started = u.id_member
+    WHERE t.id_board = {int:board_id}
+    ORDER BY u.member_name ASC, t.id_topic ASC',
+                array(
+                    'board_id' => $items[1],
+                )
+            );
+
+            $usedata = [];
+            while ($row = $smcFunc['db_fetch_assoc']($request)) {
+                $username = $row['username'];
+
+                // 如果该用户还未出现在结果中，初始化
+                if (!isset($usedata[$username])) {
+                    $usedata[$username] = [];
+                }
+
+                // 将主题添加到该用户的主题列表中
+                $usedata[$username][] = [
+                    'id_topic' => $row['id_topic'],
+                    'title' => $row['topic_title']
+                ];
+            }
+            $smcFunc['db_free_result']($request);
+            $response = [];
+            foreach ($usedata as $username => $topics) {
+                $response[] = [
+                    'username' => $username,
+                    'topics' => $topics
+                ];
+            }
+        }
+        $response = ['select'=>$data,'users'=>$response];
+
+        echo json_encode($response);die;
+
+
 
 }

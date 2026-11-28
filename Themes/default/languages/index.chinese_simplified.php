@@ -27,7 +27,7 @@ $txt['days_short'] = array('周日', '周一', '周二', '周三', '周四', '�
 $txt['months_title'] = '月';
 $txt['months'] = array(1 => '一月', 2 => '二月', 3 => '三月', 4 => '四月', 5 => '五月', 6 => '六月', 7 => '七月', 8 => '八月', 9 => '九月', 10 => '十月', 11 => '十一月', 12 => '十二月');
 $txt['months_titles'] = array(1 => '一月', 2 => '二月', 3 => '三月', 4 => '四月', 5 => '五月', 6 => '六月', 7 => '七月', 8 => '八月', 9 => '九月', 10 => '十月', 11 => '十一月', 12 => '十二月');
-$txt['months_short'] = array(1 => '3月', 2 => '2月', 3 => 'Mar', 4 => '4月', 5 => '五月', 6 => '6月', 7 => '7月', 8 => '8月', 9 => '9月', 10 => '10月', 11 => '11月', 12 => '12月');
+$txt['months_short'] = array(1 => '1月', 2 => '2月', 3 => '3月', 4 => '4月', 5 => '5月', 6 => '6月', 7 => '7月', 8 => '8月', 9 => '9月', 10 => '10月', 11 => '11月', 12 => '12月');
 $txt['prev_month'] = '上个月';
 $txt['next_month'] = '下个月';
 $txt['start'] = '开始';
@@ -82,6 +82,7 @@ $txt['username'] = '用户名';
 $txt['password'] = '密码';
 
 $txt['username_no_exist'] = '请输入正确的用户名。';
+$txt['username_banned_login'] = '你已经被禁止登录。';
 $txt['no_user_with_email'] = '没有帐号绑定本信箱。';
 
 $txt['board_moderator'] = '版主';
@@ -783,7 +784,7 @@ $txt['preview_title'] = '预览帖子';
 $txt['preview_fetch'] = '准备预览……';
 $txt['preview_new'] = '新站内短信';
 $txt['pm_error_while_submitting'] = '发送此个人消息时发生以下错误或错误：';
-$txt['error_while_submitting'] = '发送站内短信时发生以下错误：';
+$txt['error_while_submitting'] = '提交时发生以下错误：';
 $txt['error_old_topic'] = '警告: 该贴已经至少 %d 天没有更改。<br />除非你一定要回复，否则也许考虑发一个新贴会更好。';
 
 $txt['split_selected_posts'] = '已选帖子';

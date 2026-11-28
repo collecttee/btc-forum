@@ -8467,6 +8467,93 @@ function greaterThan($number,$limit){
 		fatal_error("Quantity must be greater than ". $limit);
 	}
 }
+function getMemberCurrentMonthWithdraw($member_id)
+{
+	global $smcFunc;
+
+	// 计算当前月的开始和结束时间戳
+	$month_start = strtotime(date('Y-m-01 00:00:00'));
+	$month_end = strtotime(date('Y-m-t 23:59:59'));
+
+	$request = $smcFunc['db_query']('', '
+        SELECT 
+            id_member,
+            SUM(real_amount) as total_withdraw_amount,
+            COUNT(*) as withdraw_count
+        FROM {db_prefix}apply_withdraw 
+        WHERE id_member = {int:member_id}
+            AND create_at BETWEEN {int:month_start} AND {int:month_end}
+        GROUP BY id_member',
+		array(
+			'member_id' => $member_id,
+			'month_start' => $month_start,
+			'month_end' => $month_end,
+		)
+	);
+
+	$result = null;
+	if ($smcFunc['db_num_rows']($request) > 0) {
+		$row = $smcFunc['db_fetch_assoc']($request);
+		$result = array(
+			'id_member' => $row['id_member'],
+			'total_amount' => $row['total_withdraw_amount'],
+			'withdraw_count' => $row['withdraw_count']
+		);
+	}
+	$smcFunc['db_free_result']($request);
+
+	return $result;
+}
+function getUserLevel($id_member)
+{
+	global $smcFunc;
+    $request = $smcFunc['db_query']('', '
+                    SELECT  id_member
+                    FROM {db_prefix}members
+                    WHERE parent_id = {int:id_member}',
+        array(
+            'id_member' => $id_member,
+        )
+    );
+	$user_ids = [];
+	while ($row = $smcFunc['db_fetch_assoc']($request)) {
+		$user_ids[] = $row['id_member'];
+	}
+	$request = $smcFunc['db_query']('', '
+			SELECT COUNT(*)
+			FROM {db_prefix}device WHERE status = {int:status} AND  id_member IN ({array_int:id})',
+		array(
+			'status' => 1,
+			'id'=>$user_ids,
+		)
+	);
+	list ($childCount) = $smcFunc['db_fetch_row']($request);
+	if ($childCount>=1001){
+		$level = 9;
+	}elseif ($childCount>=501 && $childCount<=1000){
+		$level = 8;
+	}elseif ($childCount>=301 && $childCount<=500){
+		$level = 7;
+	}elseif ($childCount>=201 && $childCount<=300){
+		$level = 6;
+	}
+	elseif ($childCount>=101 && $childCount<=200){
+		$level = 5;
+	}
+	elseif ($childCount>=51 && $childCount<=100){
+		$level = 4;
+	}
+	elseif ($childCount>=31 && $childCount<=50){
+		$level = 3;
+	}
+	elseif ($childCount>=10 && $childCount<=30){
+		$level = 2;
+	}
+	elseif ($childCount>=0 && $childCount<=9){
+		$level = 1;
+	}
+	return $level;
+}
 function random($length, $numeric = 0) {
 	$seed = base_convert(md5(microtime().$_SERVER['DOCUMENT_ROOT']), 16, $numeric ? 10 : 35);
 	$seed = $numeric ? (str_replace('0', '', $seed).'012340567890') : ($seed.'zZ'.strtoupper($seed));
